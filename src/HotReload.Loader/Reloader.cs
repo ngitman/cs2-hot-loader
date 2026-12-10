@@ -1,0 +1,304 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Serialization;
+using Colossal.Mono.Cecil;
+using Colossal.Serialization.Entities;
+using Colossal.UI.Binding;
+using Game;
+using Game.Modding;
+using Game.SceneFlow;
+using Game.Simulation;
+using Unity.Entities;
+
+namespace HotReload
+{
+    /// <summary>
+    /// Swaps one hot module (a DLL holding IMod + systems + UI systems, but no component types and
+    /// no serialized systems) without restarting the game. Order:
+    /// 1 pause, 2 tear down old systems and bindings, 3 load the renamed assembly,
+    /// 4 create the new systems via the module's own IMod.OnLoad, 5 reload the UI page, 6 resume.
+    /// </summary>
+    internal sealed class Reloader
+    {
+        sealed class HotModule
+        {
+            public string Key;
+            public string OriginalName;
+            public Assembly Assembly;
+            public readonly List<IMod> Mods = new List<IMod>();
+        }
+
+        // Types that must never live in a hot module (see docs/spike-findings.md):
+        // component types get a new TypeIndex per load and orphan existing entity data;
+        // serialized types are written to saves by assembly-qualified name.
+        static readonly string[] s_ForbiddenInterfaces =
+        {
+            "Unity.Entities.IComponentData",
+            "Unity.Entities.IBufferElementData",
+            "Unity.Entities.ISharedComponentData",
+            "Unity.Entities.ICleanupComponentData",
+            "Unity.Entities.ICleanupBufferElementData",
+            "Unity.Entities.ICleanupSharedComponentData",
+            "Unity.Entities.ISystem",
+            "Colossal.Serialization.Entities.ISerializable",
+            "Colossal.Serialization.Entities.IDefaultSerializable",
+            "Colossal.Serialization.Entities.IJobSerializable",
+        };
+
+        // UpdateSystem has no public way to unschedule a system; these are its private lists.
+        static readonly FieldInfo s_Systems = typeof(UpdateSystem).GetField("m_Systems", BindingFlags.Instance | BindingFlags.NonPublic);
+        static readonly FieldInfo s_RefMap = typeof(UpdateSystem).GetField("m_RefMap", BindingFlags.Instance | BindingFlags.NonPublic);
+        static readonly FieldInfo s_GpuSystems = typeof(UpdateSystem).GetField("m_GPUSystems", BindingFlags.Instance | BindingFlags.NonPublic);
+        static readonly FieldInfo s_IsDirty = typeof(UpdateSystem).GetField("m_IsDirty", BindingFlags.Instance | BindingFlags.NonPublic);
+        static readonly FieldInfo s_DataSystem = typeof(UpdateSystem).GetNestedType("SystemData", BindingFlags.NonPublic)
+            ?.GetField("m_System", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        static readonly MethodInfo s_OnGameLoadingComplete = typeof(GameSystemBase).GetMethod(
+            "OnGameLoadingComplete", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        readonly UpdateSystem m_UpdateSystem;
+        readonly Dictionary<string, HotModule> m_Modules = new Dictionary<string, HotModule>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, Assembly> m_LatestByOriginalName = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
+        int m_Generation;
+
+        public Reloader(UpdateSystem updateSystem)
+        {
+            if (s_Systems == null || s_RefMap == null || s_IsDirty == null || s_DataSystem == null)
+                throw new InvalidOperationException("Game.UpdateSystem's private layout changed; this loader needs updating for this game version.");
+            m_UpdateSystem = updateSystem;
+            AppDomain.CurrentDomain.AssemblyResolve += ResolveHotReference;
+        }
+
+        World World => m_UpdateSystem.World;
+
+        public void Reload(string path, byte[] image)
+        {
+            var timer = Stopwatch.StartNew();
+            var simulation = World.GetExistingSystemManaged<SimulationSystem>();
+            float speed = simulation != null ? simulation.selectedSpeed : 0f;
+            if (simulation != null)
+                simulation.selectedSpeed = 0f; // 1. pause
+            try
+            {
+                // Validate and rename before touching the running module, so a bad build leaves it working.
+                string newName = $"{Path.GetFileNameWithoutExtension(path)}.hot{++m_Generation}";
+                byte[] renamed = Rename(image, newName, out string originalName, out List<string> problems);
+                if (problems.Count > 0)
+                {
+                    Mod.Log.WarnFormat("Not loading {0}: {1}", path, string.Join("; ", problems));
+                    return;
+                }
+
+                World.EntityManager.CompleteAllTrackedJobs();
+                int bindingsBefore = CountBindings();
+                int destroyed = m_Modules.TryGetValue(path, out HotModule old) ? Teardown(old) : 0; // 2.
+                int bindingsAfterTeardown = CountBindings();
+
+                HotModule module = Load(path, originalName, renamed); // 3. + 4.
+                int created = SystemsOf(module.Assembly).Count;
+
+                ReloadUi(); // 5.
+
+                Mod.Log.InfoFormat("Reloaded {0} as {1} in {2} ms: destroyed {3} system(s), created {4}; bindings {5}",
+                    Path.GetFileName(path), newName, timer.ElapsedMilliseconds, destroyed, created,
+                    $"{bindingsBefore} -> {bindingsAfterTeardown} -> {CountBindings()}");
+            }
+            catch (Exception e)
+            {
+                Mod.Log.ErrorFormat(e, "Hot reload of {0} failed", path);
+            }
+            finally
+            {
+                if (simulation != null)
+                    simulation.selectedSpeed = speed; // 6. resume
+            }
+        }
+
+        public void Unload(string path)
+        {
+            if (!m_Modules.TryGetValue(path, out HotModule module))
+                return;
+            World.EntityManager.CompleteAllTrackedJobs();
+            int destroyed = Teardown(module);
+            ReloadUi();
+            Mod.Log.InfoFormat("Unloaded {0}: destroyed {1} system(s)", Path.GetFileName(path), destroyed);
+        }
+
+        public void UnloadAll()
+        {
+            foreach (string key in m_Modules.Keys.ToList())
+                Teardown(m_Modules[key]);
+        }
+
+        HotModule Load(string path, string originalName, byte[] renamedImage)
+        {
+            // Same call the game uses for every mod (ExecutableAsset.LoadAssemblyImpl). The old
+            // assembly stays in memory: Mono cannot unload it.
+            Assembly assembly = Assembly.Load(renamedImage);
+            m_LatestByOriginalName[originalName] = assembly;
+            var module = new HotModule { Key = path, OriginalName = originalName, Assembly = assembly };
+            m_Modules[path] = module; // tracked before OnLoad, so a throw there is still torn down next time
+
+            foreach (Type type in LoadableTypes(assembly))
+            {
+                if (!type.IsClass || type.IsAbstract || !typeof(IMod).IsAssignableFrom(type))
+                    continue;
+                // Same construction as Game.Modding.ModManager.ModInfo.Load: no constructor call.
+                var mod = (IMod)FormatterServices.GetUninitializedObject(type);
+                module.Mods.Add(mod);
+                mod.OnLoad(m_UpdateSystem);
+            }
+
+            // Systems created mid-game missed this session's load events. Replay the one most mods
+            // use to initialise. OnGameLoaded needs the save's serialization context, so it is not replayed.
+            GameManager gameManager = GameManager.instance;
+            if (gameManager != null && gameManager.gameMode.IsGameOrEditor() && s_OnGameLoadingComplete != null)
+            {
+                Purpose purpose = gameManager.gameMode.IsEditor() ? Purpose.LoadMap : Purpose.LoadGame;
+                foreach (GameSystemBase system in SystemsOf(assembly).OfType<GameSystemBase>())
+                    s_OnGameLoadingComplete.Invoke(system, new object[] { purpose, gameManager.gameMode });
+            }
+            return module;
+        }
+
+        int Teardown(HotModule module)
+        {
+            foreach (IMod mod in module.Mods)
+            {
+                try { mod.OnDispose(); }
+                catch (Exception e) { Mod.Log.ErrorFormat(e, "OnDispose of {0} threw", mod.GetType().FullName); }
+            }
+
+            // At quit the world may already be gone (the game destroys it after disposing mods); its systems
+            // went with it, so there is nothing left to unschedule or destroy.
+            World world = m_UpdateSystem.World;
+            if (world == null || !world.IsCreated)
+            {
+                m_Modules.Remove(module.Key);
+                return 0;
+            }
+
+            // Every system whose type comes from this module's assembly, including ones created lazily.
+            List<ComponentSystemBase> doomed = SystemsOf(module.Assembly);
+            Unschedule(new HashSet<ComponentSystemBase>(doomed));
+
+            // Reverse creation order. UISystemBase.OnDestroy removes its bindings from the registry
+            // (IBindingRegistry.RemoveBinding -> cohtml UnregisterFromEvent); GameSystemBase.OnDestroy
+            // unsubscribes from GameManager's load events.
+            for (int i = doomed.Count - 1; i >= 0; i--)
+            {
+                try { World.DestroySystemManaged(doomed[i]); }
+                catch (Exception e) { Mod.Log.ErrorFormat(e, "Destroying {0} threw", doomed[i].GetType().FullName); }
+            }
+            m_Modules.Remove(module.Key);
+            return doomed.Count;
+        }
+
+        void Unschedule(HashSet<ComponentSystemBase> doomed)
+        {
+            var systems = (IList)s_Systems.GetValue(m_UpdateSystem);
+            RemoveDoomed(systems, doomed);
+
+            var refMap = (IDictionary)s_RefMap.GetValue(m_UpdateSystem);
+            foreach (ComponentSystemBase key in refMap.Keys.Cast<ComponentSystemBase>().ToList())
+            {
+                if (doomed.Contains(key))
+                    refMap.Remove(key);
+                else
+                    RemoveDoomed((IList)refMap[key], doomed);
+            }
+
+            if (s_GpuSystems?.GetValue(m_UpdateSystem) is IList gpuSystems)
+            {
+                for (int i = gpuSystems.Count - 1; i >= 0; i--)
+                    if (gpuSystems[i] is ComponentSystemBase s && doomed.Contains(s))
+                        gpuSystems.RemoveAt(i);
+            }
+
+            // Refresh() rebuilds m_Updates from m_Systems at the start of the next Update(phase).
+            s_IsDirty.SetValue(m_UpdateSystem, true);
+        }
+
+        static void RemoveDoomed(IList systemData, HashSet<ComponentSystemBase> doomed)
+        {
+            for (int i = systemData.Count - 1; i >= 0; i--)
+                if (doomed.Contains((ComponentSystemBase)s_DataSystem.GetValue(systemData[i])))
+                    systemData.RemoveAt(i);
+        }
+
+        List<ComponentSystemBase> SystemsOf(Assembly assembly)
+        {
+            var result = new List<ComponentSystemBase>();
+            foreach (ComponentSystemBase system in World.Systems)
+                if (system.GetType().Assembly == assembly)
+                    result.Add(system);
+            return result;
+        }
+
+        static void ReloadUi()
+        {
+            // What Colossal.UI.UILiveReload does on a page change. On reload, cohtml raises
+            // ReadyForBindings and UserInterface re-attaches every binding, so JS re-subscribes
+            // to the new value bindings (a new binding starts with zero observers).
+            GameManager.instance?.userInterface?.view?.View?.Reload();
+        }
+
+        static int CountBindings()
+        {
+            return GameManager.instance?.userInterface?.bindings is CompositeBinding registry ? registry.bindings.Count() : -1;
+        }
+
+        static byte[] Rename(byte[] image, string newName, out string originalName, out List<string> problems)
+        {
+            // Mono hands back the already-loaded assembly when a byte[] load has the same name, so
+            // each generation gets a unique name. That also changes the Burst hash, so a stale Burst
+            // library can never run code from an older build: hot jobs run as managed code.
+            problems = new List<string>();
+            // Deferred, like the game's own ExecutableAsset.PostCreate: Immediate mode resolves enum
+            // types inside attribute arguments and fails without a resolver. Untouched attributes
+            // are written back as their original blobs, so nothing needs resolving.
+            var resolver = new DefaultAssemblyResolver();
+            resolver.AddSearchDirectory(Path.GetDirectoryName(typeof(UpdateSystem).Assembly.Location));
+            var parameters = new ReaderParameters(ReadingMode.Deferred) { AssemblyResolver = resolver };
+            using (resolver)
+            using (var input = new MemoryStream(image))
+            using (AssemblyDefinition definition = AssemblyDefinition.ReadAssembly(input, parameters))
+            {
+                originalName = definition.Name.Name;
+                foreach (TypeDefinition type in definition.MainModule.GetTypes())
+                {
+                    foreach (InterfaceImplementation implemented in type.Interfaces)
+                    {
+                        string name = implemented.InterfaceType.FullName;
+                        if (s_ForbiddenInterfaces.Contains(name))
+                            problems.Add($"{type.FullName} implements {name}; keep it in the non-reloadable assembly");
+                    }
+                }
+                definition.Name.Name = newName;
+                definition.MainModule.Name = newName + ".dll";
+                using (var output = new MemoryStream())
+                {
+                    definition.Write(output);
+                    return output.ToArray();
+                }
+            }
+        }
+
+        static IEnumerable<Type> LoadableTypes(Assembly assembly)
+        {
+            try { return assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException e) { return e.Types.Where(t => t != null); }
+        }
+
+        Assembly ResolveHotReference(object sender, ResolveEventArgs args)
+        {
+            // A hot module referencing another hot module by its original name gets the newest generation.
+            string name = new AssemblyName(args.Name).Name;
+            return m_LatestByOriginalName.TryGetValue(name, out Assembly latest) ? latest : null;
+        }
+    }
+}

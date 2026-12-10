@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- cs2dev: command-line dev tools for Cities: Skylines II modders. Runs outside the game. -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net8.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<RootNamespace>Cs2Dev</RootNamespace>
+		<AssemblyName>cs2dev</AssemblyName>
+		<PackAsTool>true</PackAsTool>
+		<ToolCommandName>cs2dev</ToolCommandName>
+		<PackageId>Cs2Dev</PackageId>
+		<Version>0.1.0</Version>
+	</PropertyGroup>
+	<ItemGroup>
+		<!-- Reads a copy of the Paradox launcher's database to see playsets. Never writes to it. -->
+		<PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
+	</ItemGroup>
+</Project>

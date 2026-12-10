@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- The loader: a normal (non-reloadable) mod that stays loaded and swaps hot modules in and out. -->
+	<PropertyGroup>
+		<OutputType>Library</OutputType>
+		<AssemblyName>HotReload.Loader</AssemblyName>
+		<RootNamespace>HotReload</RootNamespace>
+	</PropertyGroup>
+	<ItemGroup>
+		<!-- Ships with the game; used at runtime to give each reloaded assembly a unique name. -->
+		<Reference Include="Colossal.Mono.Cecil"><Private>false</Private></Reference>
+		<Reference Include="cohtml.Net"><Private>false</Private></Reference>
+		<!-- ExecutableAsset.isLocal: tells a Mods-folder build from a Paradox Mods copy. -->
+		<Reference Include="Colossal.IO.AssetDatabase"><Private>false</Private></Reference>
+	</ItemGroup>
+</Project>

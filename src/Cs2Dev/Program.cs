@@ -1,0 +1,48 @@
+using Cs2Dev;
+
+// cs2dev: dev tools for Cities: Skylines II modders.
+var rest = new List<string>();
+string? userData = null;
+for (int i = 0; i < args.Length; i++)
+{
+    if (args[i] == "--user-data" && i + 1 < args.Length)
+        userData = args[++i];
+    else
+        rest.Add(args[i]);
+}
+
+GamePaths paths = GamePaths.Resolve(userData);
+string command = rest.Count > 0 ? rest[0].ToLowerInvariant() : "help";
+string[] commandArgs = rest.Skip(1).ToArray();
+
+switch (command)
+{
+    case "mode":
+        return ModeCommand.Run(commandArgs, paths);
+    case "launch":
+        if (paths.GameIsRunning())
+        {
+            Console.Error.WriteLine("The game is already running.");
+            return 1;
+        }
+        GamePaths.LaunchThroughSteam(commandArgs.Length > 0 ? string.Join(" ", commandArgs) : null);
+        Console.WriteLine(commandArgs.Length > 0
+            ? "Launching through Steam (Steam asks you to allow the extra arguments)."
+            : "Launching through Steam with the game's Steam launch options.");
+        return 0;
+    default:
+        Console.WriteLine("""
+            cs2dev: dev tools for Cities: Skylines II modders
+
+              cs2dev mode               which copy of each local mod the game will load
+              cs2dev mode dev [mod...]  move stashed local builds back into Mods (all if none named)
+              cs2dev mode store [mod...] move local builds out of Mods into the stash (all if none named)
+              cs2dev launch [flags]     start the game through Steam
+
+            Dev mode needs a playset with the store copies disabled (e.g. "Dev"); switch playsets in the
+            launcher or the game's Playsets menu. cs2dev reads playsets but never changes them.
+
+            Options: --user-data <dir>  the game's user data folder (default: CSII_USERDATAPATH, then LocalLow)
+            """);
+        return command == "help" ? 0 : 2;
+}

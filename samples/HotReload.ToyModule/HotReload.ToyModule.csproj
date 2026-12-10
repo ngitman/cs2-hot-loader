@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		A toy hot module. Never put this in the game's Mods folder: the loader picks it up from its
+		hot folder. Change the version without editing code:  dotnet build -p:ToyVersion=v2
+	-->
+	<PropertyGroup>
+		<OutputType>Library</OutputType>
+		<AssemblyName>HotReload.ToyModule</AssemblyName>
+		<RootNamespace>HotReload.Toy</RootNamespace>
+		<ToyVersion Condition="'$(ToyVersion)' == ''">v1</ToyVersion>
+		<InformationalVersion>$(ToyVersion)</InformationalVersion>
+		<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+		<!-- Optional: copy the built DLL straight into the loader's hot folder. -->
+		<HotDir Condition="'$(HotDir)' == ''">$(CS2_HOTRELOAD_DIR)</HotDir>
+	</PropertyGroup>
+
+	<Target Name="CopyToHotDir" AfterTargets="Build" Condition="'$(HotDir)' != ''">
+		<Copy SourceFiles="$(TargetPath)" DestinationFolder="$(HotDir)" />
+		<Message Importance="high" Text="Copied $(TargetFileName) to $(HotDir)" />
+	</Target>
+</Project>

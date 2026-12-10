@@ -1,0 +1,35 @@
+using Colossal.Logging;
+using Game;
+using Game.Modding;
+using UnityEngine;
+
+namespace HotReload
+{
+    /// <summary>
+    /// The loader is an ordinary mod. It is never reloaded itself. It hosts a MonoBehaviour driver,
+    /// because a reload must run outside UpdateSystem.Update: that loop walks a cached index range
+    /// of its schedule, and changing the schedule mid-loop would break it.
+    /// </summary>
+    public sealed class Mod : IMod
+    {
+        internal static readonly ILog Log = LogManager.GetLogger("HotReload").SetShowsErrorsInUI(false);
+
+        GameObject m_Host;
+
+        public void OnLoad(UpdateSystem updateSystem)
+        {
+            m_Host = new GameObject("HotReload.Driver");
+            Object.DontDestroyOnLoad(m_Host);
+            m_Host.AddComponent<ReloadDriver>().Init(updateSystem);
+        }
+
+        public void OnDispose()
+        {
+            if (m_Host == null)
+                return;
+            // Synchronously, while the world still exists: Object.Destroy only runs OnDestroy next frame.
+            m_Host.GetComponent<ReloadDriver>()?.Shutdown();
+            Object.Destroy(m_Host);
+        }
+    }
+}
