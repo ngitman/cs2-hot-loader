@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nicholas Gitman
+// SPDX-License-Identifier: MIT (see samples/LICENSE). Copy freely into your own mods.
+
 using System.Reflection;
 using Colossal.Logging;
 using Colossal.Serialization.Entities;

@@ -55,3 +55,11 @@ before testing a dev build. `cs2dev` reads playsets (from a copy of `launcher-v2
 never deletes a build (an older stashed copy is kept as `Name.yyyyMMdd-HHmmss`), and refuses to move anything
 while the game runs. The stash is `<user data>\cs2dev\stash`. If a local build and its store copy load together
 anyway, the loader shows an error in game on startup.
+
+## License
+
+- The loader (`src/HotReload.Loader`), `cs2dev` (`src/Cs2Dev`) and the docs: **GNU GPL v3 or later** ([LICENSE](LICENSE)),
+  with an [additional permission](LICENSE-EXCEPTION.md) to combine them with Cities: Skylines II and its libraries.
+  Forks and changed versions you distribute must stay open under the same terms.
+- `samples/`: **MIT** ([samples/LICENSE](samples/LICENSE)). Copy it into your own mods freely.
+- Mods you develop with these tools are yours to license however you like: they never reference the loader.

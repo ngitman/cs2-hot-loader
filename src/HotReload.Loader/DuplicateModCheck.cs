@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Nicholas Gitman
+// SPDX-License-Identifier: GPL-3.0-or-later
+// With the additional permission in LICENSE-EXCEPTION.md (combining with Cities: Skylines II and its libraries).
+
 using System;
 using System.Linq;
 using Colossal.Logging;
