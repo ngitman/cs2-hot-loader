@@ -1,5 +1,10 @@
 # CS2 hot reload: spike findings (2026-11-30)
 
+> **Correction (2026-12-10):** the hot folder was first put under the game's `ModsData`. That was wrong: the game's
+> 'User' asset database covers the whole user-data folder, and at startup it loads any mod DLL anywhere in it, so the
+> toy module loaded twice (once by the game, once by the loader). The hot folder and the `cs2dev` stash now live in
+> `%LOCALAPPDATA%\cs2dev\`, outside it, and both tools refuse a folder inside it.
+
 Verdict: **feasible with limits.** Every unknown was answered from the game's own IL (read with Cecil,
 since `ilspycmd` was not installed) or from the Entities 1.3.10 / Burst 1.8.23 package source in the
 modding toolchain's Unity project. Two things still need one in-game run: the Burst managed fallback for
@@ -99,3 +104,17 @@ Validator run on a built `ElectionAtlas.dll`: no component types; two serialized
   1,897 forbidden types; 12 MB rewritten fine). Immediate reading mode crashed on Game.dll for lack of a
   resolver, so the loader uses Deferred mode, as the game does.
 - Not checked: anything that needs the running game.
+
+## Rollback (added 2026-12-11)
+
+Tested in game on 1.7.0: a failure on the first load leaves nothing loaded; a failure on top of a working build
+rolls back to it as a fresh generation; a second failure in a row rolls back the rolled-back build. One leak found:
+Unity Entities drops a system whose `OnCreate` throws without calling `OnDestroy`, so a UI system that had already
+added bindings never removes them (1 binding per failed load in the toy test). The loader now snapshots the binding
+registry before each load and, after a failed one, removes every binding the load added (by reference, through
+`RemoveBinding`, which also unregisters the cohtml event).
+
+**Limit:** a system whose `OnCreate` throws can leave other things behind that the loader can't see: event
+subscriptions (for example to `GameManager` events made before the throw), entities, or native allocations. These
+stay until the game quits. Rollback guarantees a working previous build, not a perfectly clean world; restart the game
+if a failed build did unusual setup before throwing.

@@ -4,7 +4,6 @@
 
 using System;
 using System.Linq;
-using Colossal.Logging;
 using Game.SceneFlow;
 
 namespace HotReload
@@ -17,9 +16,6 @@ namespace HotReload
     /// </summary>
     internal static class DuplicateModCheck
     {
-        // A separate logger that does show errors in the game's UI: this one should be impossible to miss.
-        static readonly ILog s_Loud = LogManager.GetLogger("HotReload.Conflicts").SetShowsErrorsInUI(true);
-
         /// <summary>Run once all mods have loaded (the first frame after OnLoad).</summary>
         public static void Run()
         {
@@ -38,7 +34,7 @@ namespace HotReload
                     string message = $"{group.Key} is loaded twice: a local build from the Mods folder and the Paradox Mods copy. "
                         + "Switch to a playset with the store copy disabled (e.g. \"Dev\"), or run `cs2dev mode store`, then restart the game.";
                     Mod.Log.Warn(message);
-                    s_Loud.Error(message);
+                    Mod.Loud.Error(message);
                 }
             }
             catch (Exception e)

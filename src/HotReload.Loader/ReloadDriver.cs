@@ -34,7 +34,18 @@ namespace HotReload
         {
             m_Dir = Environment.GetEnvironmentVariable("CS2_HOTRELOAD_DIR");
             if (string.IsNullOrEmpty(m_Dir))
-                m_Dir = Path.Combine(Application.persistentDataPath, "ModsData", "HotReload", "modules");
+                m_Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "cs2dev", "hot");
+            m_Dir = Path.GetFullPath(m_Dir);
+
+            // The game's 'User' asset database covers its whole user-data folder (not just Mods), and loads any
+            // mod DLL it finds there at startup. A hot folder inside it would load every module twice.
+            string userData = Path.GetFullPath(Application.persistentDataPath).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+            if ((m_Dir.TrimEnd('\\', '/') + Path.DirectorySeparatorChar).StartsWith(userData, StringComparison.OrdinalIgnoreCase))
+            {
+                Mod.Loud.ErrorFormat("Hot reload is off: the hot folder {0} is inside the game's user-data folder, so the game itself "
+                    + "would load its DLLs at startup. Point CS2_HOTRELOAD_DIR somewhere else (the default is %LOCALAPPDATA%\\cs2dev\\hot).", m_Dir);
+                return;
+            }
             Directory.CreateDirectory(m_Dir);
             m_Reloader = new Reloader(updateSystem);
             Mod.Log.InfoFormat("Watching {0} for hot modules", m_Dir);
@@ -42,14 +53,14 @@ namespace HotReload
 
         void Update()
         {
-            if (m_Reloader == null)
-                return;
             if (!m_CheckedDuplicates)
             {
-                // First frame after OnLoad: every mod has loaded by now.
+                // First frame after OnLoad: every mod has loaded by now. Runs even when hot reload is off.
                 m_CheckedDuplicates = true;
                 DuplicateModCheck.Run();
             }
+            if (m_Reloader == null)
+                return;
             m_Timer += Time.unscaledDeltaTime;
             if (m_Timer < kPollSeconds)
                 return;

@@ -24,6 +24,9 @@ is in [spike-findings.md](spike-findings.md).
   `NullReferenceException` in `SystemsOf`. Fixed the same day: `OnDispose` now tears hot modules down
   synchronously, and teardown skips system work if the world is already gone. The fix is installed but not yet
   confirmed by a quit; the toy module was left in the hot folder so the next session's quit exercises it.
+- **2026-12-10, second session's log:** the game itself had loaded the toy from the hot folder at startup (it was
+  under `ModsData`, and the game's 'User' database scans the whole user-data folder), so two copies ran. The quit
+  was clean: no exception, so the shutdown fix holds. Hot folder and stash moved to `%LOCALAPPDATA%\cs2dev\`.
   Stack traces from the loader already carry line numbers (the game loads its `.pdb`).
 
 ## Decisions already made
@@ -38,7 +41,7 @@ is in [spike-findings.md](spike-findings.md).
 The log is `...\Cities Skylines II\Logs\HotReload.log`; N is the binding count before the toy loads.
 
 1. Copy `src\HotReload.Loader\bin\Debug\HotReload.Loader.dll` into `Mods\HotReloadLoader\`, start the game and
-   load a city. The log should show `Watching …\ModsData\HotReload\modules`.
+   load a city. The log should show `Watching …\cs2dev\hot` (it was `…\ModsData\HotReload\modules` in the first run).
 2. Copy `samples\HotReload.ToyModule\bin\Debug\HotReload.ToyModule.dll` into that modules folder. Within about
    2 seconds the log should show `Toy v1: OnLoad from assembly HotReload.ToyModule.hot1`,
    `Burst probe job ran as managed fallback`, `OnGameLoadingComplete`, and `created 2; bindings N -> N -> N+2`.
@@ -50,6 +53,29 @@ The log is `...\Cities Skylines II\Logs\HotReload.log`; N is the binding count b
 **Stop and rethink** if step 2 reports "Burst" or "did not run", or the middle binding count in step 3 isn't N.
 
 ## Step 2: first usable version (about 1–1.5 weeks)
+
+### Rollback test
+
+**Run 2026-12-11:** rollback works (first-load failure, rollback on top of a working build, two failures in a row),
+but a failed `OnCreate` leaked one UI binding (`1283 -> 1281 -> 1283` where `1282 -> 1280 -> 1282` was expected).
+Fixed the same day (stray bindings removed after a failed load; counts now logged on the failure path); the fix needs
+a game restart to install and a short re-test: `-p:ToyFail=Create` on top of a working build should log
+"Removed 1 binding(s)…", then a good build should log `A -> A-2 -> A` with A unchanged from before the failure.
+
+Original test plan:
+
+Load a city. `$hot` is `%LOCALAPPDATA%\cs2dev\hot`; each command builds the toy straight into it.
+
+1. `dotnet build samples/HotReload.ToyModule -p:ToyVersion=v1 -p:HotDir=$hot`: loads normally. Note the bindings
+   (N+2 after the load).
+2. `... -p:ToyVersion=v2 -p:ToyFail=OnLoad`: an error pops up: "Hot reload of HotReload.ToyModule.dll failed:
+   InvalidOperationException: deliberate failure in OnLoad … Rolled back to the previous build (hot1, now loaded as
+   hot3)". The log shows v2's `ToySystem created` then `destroyed`, then v1 loading again.
+3. `... -p:ToyVersion=v3 -p:ToyFail=Create`: same, failing in `ToyUISystem.OnCreate` after adding one binding.
+4. `... -p:ToyVersion=v4 -p:ToyFail=GameLoaded`: same, failing in the replayed `OnGameLoadingComplete`.
+5. `... -p:ToyVersion=v5`: loads normally, and its log line reads `bindings N+2 -> N -> N+2`. If the first number
+   is higher, a failed load leaked bindings.
+6. Quit normally: no exception in `Player.log`.
 
 - Roll back to the previous generation when a load fails.
 - Line numbers in stack traces (load the `.pdb` beside the DLL, renamed with the assembly).

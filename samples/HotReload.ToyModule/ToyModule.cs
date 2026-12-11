@@ -26,7 +26,11 @@ namespace HotReload.Toy
         {
             Log.InfoFormat("Toy {0}: OnLoad from assembly {1}", Version, typeof(ToyModule).Assembly.GetName().Name);
             updateSystem.UpdateAt<ToySystem>(SystemUpdatePhase.UIUpdate);
+#if TOY_FAIL_ONLOAD
+            throw new System.InvalidOperationException("deliberate failure in OnLoad (built with -p:ToyFail=OnLoad)");
+#else
             updateSystem.UpdateAt<ToyUISystem>(SystemUpdatePhase.UIUpdate);
+#endif
         }
 
         public void OnDispose() => Log.InfoFormat("Toy {0}: OnDispose", Version);
@@ -52,6 +56,9 @@ namespace HotReload.Toy
         {
             base.OnGameLoadingComplete(purpose, mode);
             ToyModule.Log.InfoFormat("Toy {0}: OnGameLoadingComplete({1}, {2})", ToyModule.Version, purpose, mode);
+#if TOY_FAIL_GAMELOADED
+            throw new System.InvalidOperationException("deliberate failure in OnGameLoadingComplete (built with -p:ToyFail=GameLoaded)");
+#endif
         }
 
         protected override void OnDestroy()
@@ -70,7 +77,11 @@ namespace HotReload.Toy
         {
             base.OnCreate();
             AddBinding(new ValueBinding<string>(kGroup, "version", ToyModule.Version));
+#if TOY_FAIL_CREATE
+            throw new System.InvalidOperationException("deliberate failure in ToyUISystem.OnCreate (built with -p:ToyFail=Create)");
+#else
             AddBinding(new TriggerBinding(kGroup, "ping", () => ToyModule.Log.InfoFormat("Toy {0}: ping answered", ToyModule.Version)));
+#endif
         }
     }
 

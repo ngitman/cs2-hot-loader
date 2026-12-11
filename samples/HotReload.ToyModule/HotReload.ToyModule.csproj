@@ -10,6 +10,15 @@
 		<ToyVersion Condition="'$(ToyVersion)' == ''">v1</ToyVersion>
 		<InformationalVersion>$(ToyVersion)</InformationalVersion>
 		<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+		<!--
+			Optional: build a version that fails on purpose, to test the loader's rollback.
+			-p:ToyFail=OnLoad          IMod.OnLoad throws after one system is already scheduled
+			-p:ToyFail=Create          ToyUISystem.OnCreate throws after adding one binding
+			-p:ToyFail=GameLoaded      ToySystem.OnGameLoadingComplete throws (replayed when a city is open)
+		-->
+		<DefineConstants Condition="'$(ToyFail)' == 'OnLoad'">$(DefineConstants);TOY_FAIL_ONLOAD</DefineConstants>
+		<DefineConstants Condition="'$(ToyFail)' == 'Create'">$(DefineConstants);TOY_FAIL_CREATE</DefineConstants>
+		<DefineConstants Condition="'$(ToyFail)' == 'GameLoaded'">$(DefineConstants);TOY_FAIL_GAMELOADED</DefineConstants>
 		<!-- Optional: copy the built DLL straight into the loader's hot folder. -->
 		<HotDir Condition="'$(HotDir)' == ''">$(CS2_HOTRELOAD_DIR)</HotDir>
 	</PropertyGroup>

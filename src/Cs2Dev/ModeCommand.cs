@@ -37,6 +37,12 @@ static class ModeCommand
             Console.Error.WriteLine("The game is running. Quit it first: moving mod folders under a running game breaks them.");
             return 1;
         }
+        if (paths.StashIsInsideUserData)
+        {
+            Console.Error.WriteLine($"The stash {paths.Stash} is inside the game's user-data folder, which the game scans for mods, "
+                + "so stashed builds would still load. Use a folder outside it (--stash or CS2DEV_STASH).");
+            return 1;
+        }
 
         LauncherState? launcher = LauncherState.TryRead(paths.LauncherDb, out _);
         List<LocalMod> mods = ModInventory.Scan(paths, launcher);
@@ -81,10 +87,10 @@ static class ModeCommand
                 }
                 // Keep the older stashed build rather than overwrite it.
                 string kept = $"{destination}.{DateTime.Now:yyyyMMdd-HHmmss}";
-                Directory.Move(destination, kept);
+                GamePaths.MoveDirectory(destination, kept);
                 Console.WriteLine($"{mod.Folder}: older stashed copy kept as {Path.GetFileName(kept)}");
             }
-            Directory.Move(mod.Path, destination);
+            GamePaths.MoveDirectory(mod.Path, destination);
             Console.WriteLine($"{mod.Folder}: {(toDev ? "stash -> Mods" : "Mods -> stash")}");
         }
         if (targets.Count == 0)
@@ -102,6 +108,7 @@ static class ModeCommand
         Playset? active = launcher?.Active;
 
         Console.WriteLine($"User data: {paths.UserData}");
+        Console.WriteLine($"Stash:     {paths.Stash}");
         if (launcher == null)
             Console.WriteLine($"Playsets: unknown ({error})");
         else

@@ -18,6 +18,12 @@ namespace HotReload
     {
         internal static readonly ILog Log = LogManager.GetLogger("HotReload").SetShowsErrorsInUI(false);
 
+        /// <summary>
+        /// For problems the developer must see right away (a failed reload, a mod loaded twice): errors logged here
+        /// also pop up in the game's UI. Written to HotReload.Loud.log.
+        /// </summary>
+        internal static readonly ILog Loud = LogManager.GetLogger("HotReload.Loud").SetShowsErrorsInUI(true);
+
         GameObject m_Host;
 
         public void OnLoad(UpdateSystem updateSystem)

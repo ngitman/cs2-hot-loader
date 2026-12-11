@@ -33,7 +33,11 @@ namespace HotReload
         {
             public string Key;
             public string OriginalName;
+            /// <summary>The generation's assembly name, e.g. ElectionAtlas.Hot.hot3.</summary>
+            public string Name;
             public Assembly Assembly;
+            /// <summary>The DLL as built (not renamed). Kept so a failed reload can bring this build back.</summary>
+            public byte[] Image;
             public readonly List<IMod> Mods = new List<IMod>();
         }
 
@@ -82,6 +86,7 @@ namespace HotReload
         public void Reload(string path, byte[] image)
         {
             var timer = Stopwatch.StartNew();
+            string file = Path.GetFileName(path);
             var simulation = World.GetExistingSystemManaged<SimulationSystem>();
             float speed = simulation != null ? simulation.selectedSpeed : 0f;
             if (simulation != null)
@@ -89,31 +94,74 @@ namespace HotReload
             try
             {
                 // Validate and rename before touching the running module, so a bad build leaves it working.
-                string newName = $"{Path.GetFileNameWithoutExtension(path)}.hot{++m_Generation}";
-                byte[] renamed = Rename(image, newName, out string originalName, out List<string> problems);
+                string newName = NextName(path);
+                byte[] renamed;
+                string originalName;
+                List<string> problems;
+                try
+                {
+                    renamed = Rename(image, newName, out originalName, out problems);
+                }
+                catch (Exception e)
+                {
+                    Mod.Loud.ErrorFormat(e, "Not loading {0}: it could not be read as a .NET assembly. The running version is unchanged.", file);
+                    return;
+                }
                 if (problems.Count > 0)
                 {
-                    Mod.Log.WarnFormat("Not loading {0}: {1}", path, string.Join("; ", problems));
+                    Mod.Loud.ErrorFormat("Not loading {0}: {1}. The running version is unchanged.", file, string.Join("; ", problems));
+                    return;
+                }
+                string loadedByGame = PathOfGameLoadedMod(originalName);
+                if (loadedByGame != null)
+                {
+                    Mod.Loud.ErrorFormat("Not loading {0}: the game already loaded {1} as an ordinary mod from {2}. A hot module must "
+                        + "live only in the hot folder; remove that copy and restart the game.", file, originalName, loadedByGame);
                     return;
                 }
 
                 World.EntityManager.CompleteAllTrackedJobs();
                 int bindingsBefore = CountBindings();
-                int destroyed = m_Modules.TryGetValue(path, out HotModule old) ? Teardown(old) : 0; // 2.
+                m_Modules.TryGetValue(path, out HotModule old);
+                int destroyed = old != null ? Teardown(old) : 0; // 2.
                 int bindingsAfterTeardown = CountBindings();
 
-                HotModule module = Load(path, originalName, renamed); // 3. + 4.
+                HotModule module = TryLoad(path, originalName, newName, renamed, image, out Exception failure); // 3. + 4.
+                if (module == null)
+                {
+                    // The new build threw while loading and has been torn down. Bring the last good build back.
+                    string outcome = "Nothing is loaded for it now.";
+                    if (old != null)
+                    {
+                        string backName = NextName(path);
+                        HotModule back = TryLoad(path, old.OriginalName, backName, Rename(old.Image, backName, out _, out _),
+                            old.Image, out Exception backFailure);
+                        if (back != null)
+                            outcome = $"Rolled back to the previous build ({old.Name}, now loaded as {backName}).";
+                        else
+                        {
+                            outcome = "The previous build failed to load again too, so nothing is loaded for it now.";
+                            Mod.Log.ErrorFormat(Unwrap(backFailure), "Rolling {0} back to {1} failed", file, old.Name);
+                        }
+                    }
+                    ReloadUi();
+                    Exception cause = Unwrap(failure);
+                    Mod.Log.ErrorFormat(cause, "Hot reload of {0} as {1} failed; bindings {2}", file, newName,
+                        $"{bindingsBefore} -> {bindingsAfterTeardown} -> {CountBindings()}");
+                    Mod.Loud.ErrorFormat("Hot reload of {0} failed: {1}: {2} {3}", file, cause.GetType().Name, cause.Message, outcome);
+                    return;
+                }
                 int created = SystemsOf(module.Assembly).Count;
 
                 ReloadUi(); // 5.
 
                 Mod.Log.InfoFormat("Reloaded {0} as {1} in {2} ms: destroyed {3} system(s), created {4}; bindings {5}",
-                    Path.GetFileName(path), newName, timer.ElapsedMilliseconds, destroyed, created,
+                    file, newName, timer.ElapsedMilliseconds, destroyed, created,
                     $"{bindingsBefore} -> {bindingsAfterTeardown} -> {CountBindings()}");
             }
             catch (Exception e)
             {
-                Mod.Log.ErrorFormat(e, "Hot reload of {0} failed", path);
+                Mod.Loud.ErrorFormat(e, "Hot reload of {0} failed unexpectedly", file);
             }
             finally
             {
@@ -121,6 +169,59 @@ namespace HotReload
                     simulation.selectedSpeed = speed; // 6. resume
             }
         }
+
+        /// <summary>
+        /// Loads one generation. If anything throws (Assembly.Load, an IMod.OnLoad, a system's OnCreate, or the
+        /// OnGameLoadingComplete replay), tears down whatever it had created and returns null.
+        /// </summary>
+        HotModule TryLoad(string path, string originalName, string name, byte[] renamedImage, byte[] image, out Exception failure)
+        {
+            failure = null;
+            m_LatestByOriginalName.TryGetValue(originalName, out Assembly previousLatest);
+            List<IBinding> bindingsBefore = SnapshotBindings();
+            try
+            {
+                HotModule module = Load(path, originalName, renamedImage);
+                module.Name = name;
+                module.Image = image;
+                return module;
+            }
+            catch (Exception e)
+            {
+                failure = e;
+                if (m_Modules.TryGetValue(path, out HotModule partial))
+                    Teardown(partial);
+                // A system whose OnCreate threw is dropped by Entities without OnDestroy, so a UI system that had
+                // already added bindings never removes them. Remove whatever this load added and left behind.
+                int stray = RemoveBindingsAddedSince(bindingsBefore);
+                if (stray > 0)
+                    Mod.Log.WarnFormat("Removed {0} binding(s) that the failed load of {1} left registered", stray, name);
+                // Other hot modules must not resolve their references to the broken generation.
+                if (previousLatest != null)
+                    m_LatestByOriginalName[originalName] = previousLatest;
+                else
+                    m_LatestByOriginalName.Remove(originalName);
+                return null;
+            }
+        }
+
+        /// <summary>Where the game itself loaded an assembly of this name from, if it did.</summary>
+        static string PathOfGameLoadedMod(string assemblyName)
+        {
+            var manager = GameManager.instance?.modManager;
+            if (manager == null)
+                return null;
+            foreach (var mod in manager)
+            {
+                if (mod.isLoaded && mod.asset != null && string.Equals(mod.asset.name, assemblyName, StringComparison.OrdinalIgnoreCase))
+                    return mod.asset.path ?? "(unknown path)";
+            }
+            return null;
+        }
+
+        string NextName(string path) => $"{Path.GetFileNameWithoutExtension(path)}.hot{++m_Generation}";
+
+        static Exception Unwrap(Exception e) => e is TargetInvocationException t && t.InnerException != null ? t.InnerException : e;
 
         public void Unload(string path)
         {
@@ -249,6 +350,32 @@ namespace HotReload
             // ReadyForBindings and UserInterface re-attaches every binding, so JS re-subscribes
             // to the new value bindings (a new binding starts with zero observers).
             GameManager.instance?.userInterface?.view?.View?.Reload();
+        }
+
+        static List<IBinding> SnapshotBindings() =>
+            GameManager.instance?.userInterface?.bindings is CompositeBinding registry ? registry.bindings.ToList() : null;
+
+        /// <summary>Unregisters (and detaches from the UI view) every binding that isn't in the snapshot.</summary>
+        static int RemoveBindingsAddedSince(List<IBinding> snapshot)
+        {
+            if (snapshot == null || !(GameManager.instance?.userInterface?.bindings is CompositeBinding registry))
+                return 0;
+            var known = new HashSet<IBinding>(snapshot, ReferenceComparer.Instance);
+            List<IBinding> stray = registry.bindings.Where(b => !known.Contains(b)).ToList();
+            foreach (IBinding binding in stray)
+            {
+                try { registry.RemoveBinding(binding); }
+                catch (Exception e) { Mod.Log.ErrorFormat(e, "Removing a stray binding threw"); }
+            }
+            return stray.Count;
+        }
+
+        /// <summary>Identity comparison: bindings are tracked as objects, whatever Equals they may define.</summary>
+        sealed class ReferenceComparer : IEqualityComparer<IBinding>
+        {
+            public static readonly ReferenceComparer Instance = new ReferenceComparer();
+            public bool Equals(IBinding x, IBinding y) => ReferenceEquals(x, y);
+            public int GetHashCode(IBinding obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
 
         static int CountBindings()

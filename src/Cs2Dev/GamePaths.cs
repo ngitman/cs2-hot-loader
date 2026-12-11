@@ -11,16 +11,23 @@ sealed class GamePaths
 {
     public const int SteamAppId = 949230;
 
-    GamePaths(string userData) => UserData = userData;
+    GamePaths(string userData, string stash)
+    {
+        UserData = userData;
+        Stash = stash;
+    }
 
     public string UserData { get; }
     /// <summary>Local mods. The game loads every folder here, whatever the active playset.</summary>
     public string Mods => Path.Combine(UserData, "Mods");
-    /// <summary>Where `mode store` parks local builds. Outside every folder the game scans for mods.</summary>
-    public string Stash => Path.Combine(UserData, "cs2dev", "stash");
+    /// <summary>
+    /// Where `mode store` parks local builds. It must be outside the user-data folder: the game's 'User' asset
+    /// database covers that whole folder, not just Mods, and loads any mod DLL it finds there.
+    /// </summary>
+    public string Stash { get; }
     public string LauncherDb => Path.Combine(UserData, "launcher-v2.sqlite");
 
-    public static GamePaths Resolve(string? overridePath)
+    public static GamePaths Resolve(string? overridePath, string? stashOverride = null)
     {
         string? dir = overridePath;
         if (string.IsNullOrEmpty(dir))
@@ -28,7 +35,38 @@ sealed class GamePaths
         if (string.IsNullOrEmpty(dir))
             dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 "AppData", "LocalLow", "Colossal Order", "Cities Skylines II");
-        return new GamePaths(Path.GetFullPath(dir));
+        string? stash = stashOverride;
+        if (string.IsNullOrEmpty(stash))
+            stash = Environment.GetEnvironmentVariable("CS2DEV_STASH");
+        if (string.IsNullOrEmpty(stash))
+            stash = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "cs2dev", "stash");
+        return new GamePaths(Path.GetFullPath(dir), Path.GetFullPath(stash));
+    }
+
+    /// <summary>True if the stash would be scanned by the game, which would defeat its purpose.</summary>
+    public bool StashIsInsideUserData =>
+        (Stash.TrimEnd('\\', '/') + Path.DirectorySeparatorChar)
+            .StartsWith(UserData.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Directory.Move, falling back to copy-then-delete when the two folders are on different drives.</summary>
+    public static void MoveDirectory(string from, string to)
+    {
+        if (string.Equals(Path.GetPathRoot(from), Path.GetPathRoot(to), StringComparison.OrdinalIgnoreCase))
+        {
+            Directory.Move(from, to);
+            return;
+        }
+        CopyDirectory(from, to);
+        Directory.Delete(from, recursive: true);
+    }
+
+    static void CopyDirectory(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (string file in Directory.GetFiles(from))
+            File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+        foreach (string dir in Directory.GetDirectories(from))
+            CopyDirectory(dir, Path.Combine(to, Path.GetFileName(dir)));
     }
 
     /// <summary>True when the game would see changes in this folder while it's running.</summary>

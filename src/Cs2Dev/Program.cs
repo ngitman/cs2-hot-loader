@@ -7,15 +7,18 @@ using Cs2Dev;
 // cs2dev: dev tools for Cities: Skylines II modders.
 var rest = new List<string>();
 string? userData = null;
+string? stash = null;
 for (int i = 0; i < args.Length; i++)
 {
     if (args[i] == "--user-data" && i + 1 < args.Length)
         userData = args[++i];
+    else if (args[i] == "--stash" && i + 1 < args.Length)
+        stash = args[++i];
     else
         rest.Add(args[i]);
 }
 
-GamePaths paths = GamePaths.Resolve(userData);
+GamePaths paths = GamePaths.Resolve(userData, stash);
 string command = rest.Count > 0 ? rest[0].ToLowerInvariant() : "help";
 string[] commandArgs = rest.Skip(1).ToArray();
 
@@ -47,6 +50,8 @@ switch (command)
             launcher or the game's Playsets menu. cs2dev reads playsets but never changes them.
 
             Options: --user-data <dir>  the game's user data folder (default: CSII_USERDATAPATH, then LocalLow)
+                     --stash <dir>      where stashed builds go (default: CS2DEV_STASH, then %LOCALAPPDATA%\cs2dev\stash);
+                                        must be outside the user data folder, which the game scans for mods
             """);
         return command == "help" ? 0 : 2;
 }
