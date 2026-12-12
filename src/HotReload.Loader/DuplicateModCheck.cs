@@ -12,7 +12,7 @@ namespace HotReload
     /// Warns when the same mod is loaded twice: a local build from the Mods folder and its Paradox Mods copy.
     /// Both have the same assembly name, so the game ends up with two copies of the mod's systems, or with one
     /// copy silently standing in for the other. The fix is a playset with the store copy disabled (or
-    /// `cs2dev mode store`), and a restart.
+    /// `cimworks mode store`), and a restart.
     /// </summary>
     internal static class DuplicateModCheck
     {
@@ -32,7 +32,7 @@ namespace HotReload
                     if (!group.Any(m => m.asset.isLocal) || !group.Any(m => !m.asset.isLocal))
                         continue;
                     string message = $"{group.Key} is loaded twice: a local build from the Mods folder and the Paradox Mods copy. "
-                        + "Switch to a playset with the store copy disabled (e.g. \"Dev\"), or run `cs2dev mode store`, then restart the game.";
+                        + "Switch to a playset with the store copy disabled (e.g. \"Dev\"), or run `cimworks mode store`, then restart the game.";
                     Mod.Log.Warn(message);
                     Mod.Loud.Error(message);
                 }

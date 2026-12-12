@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // With the additional permission in LICENSE-EXCEPTION.md (combining with Cities: Skylines II and its libraries).
 
-namespace Cs2Dev;
+namespace Cimworks;
 
 enum LocalPlace { Mods, Stash }
 

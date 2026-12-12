@@ -1,6 +1,6 @@
 <Project>
 	<!--
 		Stops MSBuild from importing the repo root's Directory.Build.props, which targets net48 against the
-		game's DLLs. cs2dev is an ordinary .NET tool that runs outside the game.
+		game's DLLs. cimworks is an ordinary .NET tool that runs outside the game.
 	-->
 </Project>

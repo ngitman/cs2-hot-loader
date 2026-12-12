@@ -4,9 +4,9 @@
 
 using System.Diagnostics;
 
-namespace Cs2Dev;
+namespace Cimworks;
 
-/// <summary>Where the game keeps user data, and the folders cs2dev manages inside it.</summary>
+/// <summary>Where the game keeps user data, and the folders cimworks manages inside it.</summary>
 sealed class GamePaths
 {
     public const int SteamAppId = 949230;

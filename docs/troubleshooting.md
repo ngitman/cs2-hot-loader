@@ -7,7 +7,7 @@
 | No `HotReload.log`, or no `Watching …` line | Check the loader is in `Mods\HotReloadLoader` and that you started the game through Steam. |
 | `Hot reload is off: the hot folder … is inside the game's user-data folder` | Point `CS2_HOTRELOAD_DIR` outside it, or unset it to use the default. |
 | `Not loading X: the game already loaded X as an ordinary mod from …` | Remove that copy (usually from your mod folder) and restart the game. |
-| `X is loaded twice: a local build from the Mods folder and the Paradox Mods copy` | Switch to a playset with the store copy disabled, or run `cs2dev mode store`. Restart. |
+| `X is loaded twice: a local build from the Mods folder and the Paradox Mods copy` | Switch to a playset with the store copy disabled, or run `cimworks mode store`. Restart. |
 | `Game.UpdateSystem's private layout changed` | A game update changed what the loader relies on. Check for a newer version of this repo, or open an issue. |
 | Nothing happens after a build | The loader waits for the file to stop changing (about a second). Check the DLL actually landed in the hot folder. |
 | An error in your hot module has no line numbers | Expected for now: the loader doesn't load your module's `.pdb`. |
@@ -19,7 +19,7 @@ Still stuck? [Open an issue](https://github.com/ngitman/cimworks/issues) with yo
 | What | Where | Override |
 |---|---|---|
 | Hot folder (watched by the loader) | `%LOCALAPPDATA%\cs2dev\hot` | `CS2_HOTRELOAD_DIR` |
-| `cs2dev` stash | `%LOCALAPPDATA%\cs2dev\stash` | `--stash` or `CS2DEV_STASH` |
+| `cimworks` stash | `%LOCALAPPDATA%\cs2dev\stash` | `--stash` or `CS2DEV_STASH` |
 | Game user data (Mods, Logs, saves) | `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II` | `--user-data` or `CSII_USERDATAPATH` |
 | Game DLLs used for building | `…\Cities Skylines II\Cities2_Data\Managed` | `CSII_MANAGEDPATH` |
 

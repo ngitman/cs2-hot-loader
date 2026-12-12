@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // With the additional permission in LICENSE-EXCEPTION.md (combining with Cities: Skylines II and its libraries).
 
-namespace Cs2Dev;
+namespace Cimworks;
 
 /// <summary>
-/// `cs2dev mode [dev|store] [mod...]`: choose whether the game loads your local builds or the Paradox Mods
+/// `cimworks mode [dev|store] [mod...]`: choose whether the game loads your local builds or the Paradox Mods
 /// copies. Local builds move between Mods and a stash (never deleted). The store copy is switched off by
-/// using a separate "Dev" playset, which cs2dev reads but never changes.
+/// using a separate "Dev" playset, which cimworks reads but never changes.
 /// </summary>
 static class ModeCommand
 {
@@ -25,7 +25,7 @@ static class ModeCommand
             case "store":
                 return Switch(paths, toDev: false, names);
             default:
-                Console.Error.WriteLine($"Unknown mode '{args[0]}'. Use: cs2dev mode [dev|store] [mod...]");
+                Console.Error.WriteLine($"Unknown mode '{args[0]}'. Use: cimworks mode [dev|store] [mod...]");
                 return 2;
         }
     }
@@ -164,7 +164,7 @@ static class ModeCommand
             Console.WriteLine();
             Console.WriteLine($"Conflict: {string.Join(", ", conflicts.Select(m => m.Folder))} would load twice (local build and store copy).");
             Console.WriteLine("  Switch to your Dev playset (store copy disabled) in the launcher or the in-game Playsets menu,");
-            Console.WriteLine("  or run `cs2dev mode store` to play with the store copy.");
+            Console.WriteLine("  or run `cimworks mode store` to play with the store copy.");
             if (launcher != null && launcher.Playsets.Count < 2)
                 Console.WriteLine("  You have only one playset. Create one named \"Dev\" with these store mods disabled.");
         }

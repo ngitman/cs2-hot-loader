@@ -12,7 +12,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/hot-reloadable-mods.md">Set up your mod</a> ·
-  <a href="docs/cs2dev.md">cs2dev</a> ·
+  <a href="docs/command-line.md">Command line</a> ·
   <a href="docs/troubleshooting.md">Troubleshooting</a> ·
   <a href="docs/how-it-works.md">How it works</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -30,7 +30,7 @@ Normally the game loads each mod's DLL once, at startup, so every C# change mean
 
 - 🔥 **Hot reloader.** Swaps your mod's systems, UI bindings and UI page in place: 39 ms for the sample module, and under 200 ms for the 10 systems of a [real mod](https://github.com/ngitman/CS2-Election-Atlas).
 - ↩️ **Rollback.** If a new build throws while loading, the last good one comes back and an error tells you why.
-- 🔀 **`cs2dev`.** A small command-line tool that switches between your local build and the Paradox Mods copy of your mod, and launches the game.
+- 🔀 **The `cimworks` command.** Switches between your local build and the Paradox Mods copy of your mod, and launches the game through Steam.
 - 🧪 **Sample module.** A tiny hot-reloadable mod, under the MIT license, to try things out and copy from.
 
 > [!WARNING]
@@ -93,7 +93,7 @@ Next, [set up your own mod](docs/hot-reloadable-mods.md): split it into a core t
 | Page | What's in it |
 | --- | --- |
 | [Make your mod hot-reloadable](docs/hot-reloadable-mods.md) | Splitting your mod, what reloads and what doesn't, tips from a real mod |
-| [cs2dev](docs/cs2dev.md) | Switching between your dev build and the store copy |
+| [The cimworks command](docs/command-line.md) | Switching between your dev build and the store copy |
 | [Troubleshooting](docs/troubleshooting.md) | Common messages, plus folders, settings and logs |
 | [How it works](docs/how-it-works.md) | What happens during a reload, and how rollback works |
 | [Contributing](CONTRIBUTING.md) | Reporting problems, sending changes, and the roadmap |
@@ -101,7 +101,7 @@ Next, [set up your own mod](docs/hot-reloadable-mods.md): split it into a core t
 
 ## License
 
-- The loader (`src/HotReload.Loader`), `cs2dev` (`src/Cs2Dev`) and the docs: **GNU GPL v3 or later**
+- The loader (`src/HotReload.Loader`), `cimworks` (`src/Cimworks`) and the docs: **GNU GPL v3 or later**
   ([LICENSE](LICENSE)), with an [additional permission](LICENSE-EXCEPTION.md) to combine them with Cities: Skylines II
   and its libraries. Changed versions you distribute must stay open under the same terms.
 - `samples/`: **MIT** ([samples/LICENSE](samples/LICENSE)). Copy it into your own mods freely.

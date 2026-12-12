@@ -17,6 +17,7 @@ using Game;
 using Game.Modding;
 using Game.SceneFlow;
 using Game.Simulation;
+using Game.UI.InGame;
 using Unity.Entities;
 
 namespace HotReload
@@ -228,9 +229,11 @@ namespace HotReload
             if (!m_Modules.TryGetValue(path, out HotModule module))
                 return;
             World.EntityManager.CompleteAllTrackedJobs();
+            int bindingsBefore = CountBindings();
             int destroyed = Teardown(module);
             ReloadUi();
-            Mod.Log.InfoFormat("Unloaded {0}: destroyed {1} system(s)", Path.GetFileName(path), destroyed);
+            Mod.Log.InfoFormat("Unloaded {0}: destroyed {1} system(s); bindings {2} -> {3}",
+                Path.GetFileName(path), destroyed, bindingsBefore, CountBindings());
         }
 
         public void UnloadAll()
@@ -286,6 +289,10 @@ namespace HotReload
                 m_Modules.Remove(module.Key);
                 return 0;
             }
+
+            int sections = InfoPanel.RemoveSectionsOf(world.GetExistingSystemManaged<SelectedInfoUISystem>(), module.Assembly);
+            if (sections > 0)
+                Mod.Log.InfoFormat("Took {0} section(s) of {1} out of the info panel", sections, module.Assembly.GetName().Name);
 
             // Every system whose type comes from this module's assembly, including ones created lazily.
             List<ComponentSystemBase> doomed = SystemsOf(module.Assembly);
