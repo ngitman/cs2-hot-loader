@@ -105,11 +105,6 @@ Decision: a separate **"Dev" playset** with the store copies disabled (option 1 
 startup warning as the backstop (option 3). Built as `cs2dev mode` (`src/Cs2Dev`), tested on a sandbox copy
 of the user-data folder. Still to check in game: the loader's duplicate warning (`DuplicateModCheck`).
 
-Today, switching is manual. Election Atlas is published (Paradox Mods id 168810, cached at
-`.cache\Mods\pdx_mods\168810_4`) and enabled in the active playset ("Initial playset"). The dev build is
-deployed by hand into `Mods\ElectionAtlas`, with backups in `ElectionAtlas-local-backups`. As of 2026-12-09
-the Mods folder holds no Election Atlas, so the game loads the store copy.
-
 - `cs2dev mode dev <mod>`: put the local build in `Mods\<mod>` and keep the store copy from loading.
 - `cs2dev mode store <mod>`: move the local build out to a stash (never delete it), so the store copy loads.
 - `cs2dev mode`: show which copy of each mod the game will load.
