@@ -34,7 +34,9 @@ is in [spike-findings.md](spike-findings.md).
   and during an Election Day replay (190 ms). All 10 systems swapped, including ones ordered with
   `UpdateBefore`/`UpdateAfter`, with no leaked bindings, and the city's elections were kept.
 - **2026-12-12:** the loader now removes a hot module's sections from the selected-object panel (Election Atlas had to do
-  it itself). Tested offline against the game's panel class; not yet seen in game. `cs2dev` renamed to `cimworks`; the
+  it itself). Passed in game with Election Atlas: both sections removed, one Election section after the reload, panel and
+  map working, bindings 1182 → 1125 → 1182 in 61 ms. The `options.inputHintsType` error from the game's UI page
+  appeared again after the reload, with no visible effect. `cs2dev` renamed to `cimworks`; the
   `%LOCALAPPDATA%\cs2dev` folders and `CS2DEV_*` variables keep their names until the mods that build into them can
   change at the same time.
 
