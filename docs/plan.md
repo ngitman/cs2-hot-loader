@@ -28,6 +28,17 @@ is in [spike-findings.md](spike-findings.md).
   under `ModsData`, and the game's 'User' database scans the whole user-data folder), so two copies ran. The quit
   was clean: no exception, so the shutdown fix holds. Hot folder and stash moved to `%LOCALAPPDATA%\cs2dev\`.
   Stack traces from the loader already carry line numbers (the game loads its `.pdb`).
+- **Rollback re-test, 2026-12-11:** passed. A failed `OnCreate` no longer leaks a binding (1159 → 1157 → 1159 before
+  and after), and neither does a failed first load.
+- **First real mod, 2026-12-11:** Election Atlas, split into a core and a hot module, reloaded with a city open (161 ms)
+  and during an Election Day replay (190 ms). All 10 systems swapped, including ones ordered with
+  `UpdateBefore`/`UpdateAfter`, with no leaked bindings, and the city's elections were kept.
+- **2026-12-12:** the loader now removes a hot module's sections from the selected-object panel (Election Atlas had to do
+  it itself). Passed in game with Election Atlas: both sections removed, one Election section after the reload, panel and
+  map working, bindings 1182 → 1125 → 1182 in 61 ms. The `options.inputHintsType` error from the game's UI page
+  appeared again after the reload, with no visible effect. `cs2dev` renamed to `cimworks`; the
+  `%LOCALAPPDATA%\cs2dev` folders and `CS2DEV_*` variables keep their names until the mods that build into them can
+  change at the same time.
 
 ## Decisions already made
 
@@ -96,18 +107,29 @@ Load a city. `$hot` is `%LOCALAPPDATA%\cs2dev\hot`; each command builds the toy 
 
 ## Beyond hot reload: a dev-tools suite for CS2 modders (proposed 2026-12-09)
 
+Decided 2026-12-12: one tool with two parts, not separate products.
+
+- **Cimworks Dev**, everything while you work on a mod: hot reload, dev/store switching, launch, logs, smoke tests, and a
+  new-mod template. Today: the first three.
+- **Cimworks Release**, everything to ship it: checks, packaging, versioning and the Paradox Mods upload, which always
+  asks for confirmation. Today: nothing here; it exists only as Election Atlas's `tools/release.ps1`.
+
+"Core" isn't used for either, because in these docs it means the half of a mod that never reloads. Cimworks gives mods
+no base classes or DLL to reference. Code that split mods need (such as running the hot module's setup after the
+core's, whichever the game loads first) goes into the template as MIT code to copy.
+
 The hot reloader becomes one piece of a broader kit. Most pieces already exist as Election Atlas-only scripts
 (`tools\dev.ps1`, `logs.ps1`, `smoke.ps1`, the release script); the work is making them mod-agnostic.
 
 ### Mode switcher: dev build ↔ store copy (first) — built 2026-12-09
 
 Decision: a separate **"Dev" playset** with the store copies disabled (option 1 below), with the loader's
-startup warning as the backstop (option 3). Built as `cs2dev mode` (`src/Cs2Dev`), tested on a sandbox copy
+startup warning as the backstop (option 3). Built as `cimworks mode` (`src/Cimworks`), tested on a sandbox copy
 of the user-data folder. Still to check in game: the loader's duplicate warning (`DuplicateModCheck`).
 
-- `cs2dev mode dev <mod>`: put the local build in `Mods\<mod>` and keep the store copy from loading.
-- `cs2dev mode store <mod>`: move the local build out to a stash (never delete it), so the store copy loads.
-- `cs2dev mode`: show which copy of each mod the game will load.
+- `cimworks mode dev <mod>`: put the local build in `Mods\<mod>` and keep the store copy from loading.
+- `cimworks mode store <mod>`: move the local build out to a stash (never delete it), so the store copy loads.
+- `cimworks mode`: show which copy of each mod the game will load.
 - Refuses while the game runs. Always launches through Steam (`steam://rungameid/949230`).
 
 **Open question (needs one in-game check):** what the game does when the local and the store copy are both
@@ -131,7 +153,7 @@ known, dev mode must make sure the store copy is off. The options:
    (generalized from Election Atlas's release script).
 7. **New-mod template**: core/hot split already set up, so new mods are hot-reloadable from day one.
 
-Form: a `cs2dev` command (a .NET tool, so it's C# like the loader and installs with one `dotnet tool install`)
+Form: a `cimworks` command (a .NET tool, so it's C# like the loader and installs with one `dotnet tool install`)
 plus the always-loaded dev mod (the loader, later with a small in-game dev panel).
 
 ## Ongoing risk

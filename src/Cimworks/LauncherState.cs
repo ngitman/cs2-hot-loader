@@ -4,7 +4,7 @@
 
 using Microsoft.Data.Sqlite;
 
-namespace Cs2Dev;
+namespace Cimworks;
 
 sealed record Playset(string Id, string Name, bool IsActive);
 
@@ -12,7 +12,7 @@ sealed record StoreMod(string Id, string? PdxId, string Name, string? Version, s
 
 /// <summary>
 /// Playsets and subscribed Paradox Mods, read from a copy of the launcher's database
-/// (launcher-v2.sqlite). cs2dev never writes to the real file: switching playsets stays a click in the
+/// (launcher-v2.sqlite). cimworks never writes to the real file: switching playsets stays a click in the
 /// launcher or the game's Playsets menu.
 /// </summary>
 sealed class LauncherState
@@ -35,7 +35,7 @@ sealed class LauncherState
             return null;
         }
 
-        string copy = Path.Combine(Path.GetTempPath(), $"cs2dev-launcher-{Guid.NewGuid():N}.sqlite");
+        string copy = Path.Combine(Path.GetTempPath(), $"cimworks-launcher-{Guid.NewGuid():N}.sqlite");
         try
         {
             // Copy the database with its write-ahead log, if any, so a launcher that has it open can't

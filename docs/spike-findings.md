@@ -2,7 +2,7 @@
 
 > **Correction (2026-12-10):** the hot folder was first put under the game's `ModsData`. That was wrong: the game's
 > 'User' asset database covers the whole user-data folder, and at startup it loads any mod DLL anywhere in it, so the
-> toy module loaded twice (once by the game, once by the loader). The hot folder and the `cs2dev` stash now live in
+> toy module loaded twice (once by the game, once by the loader). The hot folder and the `cimworks` stash now live in
 > `%LOCALAPPDATA%\cs2dev\`, outside it, and both tools refuse a folder inside it.
 
 Verdict: **feasible with limits.** Every unknown was answered from the game's own IL (read with Cecil,

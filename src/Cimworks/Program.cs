@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // With the additional permission in LICENSE-EXCEPTION.md (combining with Cities: Skylines II and its libraries).
 
-using Cs2Dev;
+using Cimworks;
 
-// cs2dev: dev tools for Cities: Skylines II modders.
+// cimworks: dev tools for Cities: Skylines II modders.
 var rest = new List<string>();
 string? userData = null;
 string? stash = null;
@@ -39,15 +39,15 @@ switch (command)
         return 0;
     default:
         Console.WriteLine("""
-            cs2dev: dev tools for Cities: Skylines II modders
+            cimworks: dev tools for Cities: Skylines II modders
 
-              cs2dev mode               which copy of each local mod the game will load
-              cs2dev mode dev [mod...]  move stashed local builds back into Mods (all if none named)
-              cs2dev mode store [mod...] move local builds out of Mods into the stash (all if none named)
-              cs2dev launch [flags]     start the game through Steam
+              cimworks mode               which copy of each local mod the game will load
+              cimworks mode dev [mod...]  move stashed local builds back into Mods (all if none named)
+              cimworks mode store [mod...] move local builds out of Mods into the stash (all if none named)
+              cimworks launch [flags]     start the game through Steam
 
             Dev mode needs a playset with the store copies disabled (e.g. "Dev"); switch playsets in the
-            launcher or the game's Playsets menu. cs2dev reads playsets but never changes them.
+            launcher or the game's Playsets menu. cimworks reads playsets but never changes them.
 
             Options: --user-data <dir>  the game's user data folder (default: CSII_USERDATAPATH, then LocalLow)
                      --stash <dir>      where stashed builds go (default: CS2DEV_STASH, then %LOCALAPPDATA%\cs2dev\stash);

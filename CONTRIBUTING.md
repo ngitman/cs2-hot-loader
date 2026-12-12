@@ -8,12 +8,12 @@ Look through [Troubleshooting](docs/troubleshooting.md) first, then [open an iss
 
 ## Making a change
 
-1. Build the three projects. They need the game installed, except `cs2dev`:
+1. Build the three projects. They need the game installed, except `cimworks`:
 
    ```powershell
    dotnet build src/HotReload.Loader/HotReload.Loader.csproj
    dotnet build samples/HotReload.ToyModule/HotReload.ToyModule.csproj
-   dotnet build src/Cs2Dev
+   dotnet build src/Cimworks
    ```
 
 2. If you changed the loader, try it in the game with the sample module, as in the [quick start](README.md#quick-start).
@@ -31,6 +31,6 @@ Next up, roughly in order:
 - several hot DLLs that reference each other
 - settings and localization re-registration
 - removing Harmony patches on reload
-- growing `cs2dev` into a fuller dev toolkit: launch, logs, smoke tests, release packaging and a new-mod template
+- growing the `cimworks` command: logs, smoke tests and a new-mod template, then release checks, packaging and upload
 
 Details and status: [docs/plan.md](docs/plan.md).
