@@ -1,37 +1,40 @@
-# cs2-hot-loader
+<p align="center">
+  <img src="docs/images/banner.svg" alt="Cimworks: dev tools for Cities: Skylines II mods" width="100%">
+</p>
 
-**Hot reload for Cities: Skylines II code mods.** Rebuild your mod's DLL while the game is running: its ECS systems,
-UI bindings and UI page are swapped in place, in about 40 ms, without restarting the game or reloading your city.
+<p align="center">
+  <img src="https://img.shields.io/badge/status-experimental-FF8A3D" alt="Status: experimental">
+  <img src="https://img.shields.io/badge/tested_on_game-1.7.0-34507C" alt="Tested on game version 1.7.0">
+  <img src="https://img.shields.io/badge/platform-Windows_(Steam)-34507C" alt="Platform: Windows, Steam">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3%2B_with_exception-1F5B45" alt="License: GPLv3 or later, with an exception"></a>
+</p>
 
-Also includes **`cs2dev`**, a small command-line tool for switching between your local dev build and the Paradox
-Mods copy of your mod, and for launching the game.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/hot-reloadable-mods.md">Set up your mod</a> ·
+  <a href="docs/cs2dev.md">cs2dev</a> ·
+  <a href="docs/troubleshooting.md">Troubleshooting</a> ·
+  <a href="docs/how-it-works.md">How it works</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-> **Status: experimental, for development only.** Tested in game on Cities: Skylines II 1.7.0 (Steam, Windows),
-> December 2026. It reaches into private game internals, so a game update can break it (the loader checks for that
-> and switches itself off). Never ship it to players or make your mod depend on it.
+**Change your mod's C# code while Cities: Skylines II is running.** Rebuild, and the new version is swapped in with your city still open. No restart, no reloading the save.
 
-- [Why](#why)
-- [Quick start](#quick-start)
-- [Make your mod hot-reloadable](#make-your-mod-hot-reloadable)
-- [What reloads, and what doesn't](#what-reloads-and-what-doesnt)
-- [When a build fails: rollback](#when-a-build-fails-rollback)
-- [cs2dev: dev build or store copy](#cs2dev-dev-build-or-store-copy)
-- [Folders, settings and logs](#folders-settings-and-logs)
-- [Troubleshooting](#troubleshooting)
-- [How it works](#how-it-works)
-- [Roadmap and contributing](#roadmap-and-contributing)
-- [License](#license)
+```
+Reloaded HotReload.ToyModule.dll as HotReload.ToyModule.hot2 in 39 ms: destroyed 2 system(s), created 2
+```
 
-## Why
+Normally the game loads each mod's DLL once, at startup, so every C# change means quitting, rebuilding and waiting for the game and your city to load again.
 
-Cities: Skylines II loads each mod's DLL once, at startup, and has no way to reload it. Every C# change means
-quitting, rebuilding and waiting for the game and your city to load again: several minutes, many times a day.
-(Cities: Skylines 1 could recompile and reload mods in game; CS2 can't. The game only live-reloads mod **UI**, with
-`--uiDeveloperMode`.)
+## What's inside
 
-This loader stays loaded as an ordinary mod and watches a folder. When your rebuilt DLL lands there, it pauses the
-simulation, tears down the old version's systems and bindings, loads the new version beside it, starts its systems,
-reloads the UI page and resumes. You keep your city, camera and game state.
+- 🔥 **Hot reloader.** Swaps your mod's systems, UI bindings and UI page in place: 39 ms for the sample module, and under 200 ms for the 10 systems of a [real mod](https://github.com/ngitman/CS2-Election-Atlas).
+- ↩️ **Rollback.** If a new build throws while loading, the last good one comes back and an error tells you why.
+- 🔀 **`cs2dev`.** A small command-line tool that switches between your local build and the Paradox Mods copy of your mod, and launches the game.
+- 🧪 **Sample module.** A tiny hot-reloadable mod, under the MIT license, to try things out and copy from.
+
+> [!WARNING]
+> **Experimental, and for development only.** The loader reaches into private game internals, so a game update can break it (it checks for that and switches itself off). Never ship it to players or make your mod depend on it.
 
 ## Quick start
 
@@ -40,9 +43,11 @@ later. The projects compile against the game's own DLLs: from
 `C:\Program Files (x86)\Steam\steamapps\common\Cities Skylines II\Cities2_Data\Managed` by default, or from
 `CSII_MANAGEDPATH` if set (the official modding toolchain sets it).
 
-1. **Build the loader**
+1. **Get the code and build the loader**
 
    ```powershell
+   git clone https://github.com/ngitman/cimworks.git
+   cd cimworks
    dotnet build src/HotReload.Loader/HotReload.Loader.csproj
    ```
 
@@ -75,155 +80,24 @@ later. The projects compile against the game's own DLLs: from
 
 To uninstall, delete the `Mods\HotReloadLoader` folder.
 
-## Make your mod hot-reloadable
+Next, [set up your own mod](docs/hot-reloadable-mods.md): split it into a core that stays loaded and a hot module that reloads on every build.
 
-Split the mod into two assemblies:
+## Good to know
 
-| | **Core** (never reloaded) | **Hot module** (reloaded on every build) |
-|---|---|---|
-| Loaded by | the game, from your mod folder | the loader in development; the game in release |
-| Contains | component types, saved systems, settings, localization, anything else that must survive a reload | an `IMod`, your systems and UI systems, the logic you're iterating on |
-| References | never the hot module | the core, freely |
+- **Your players never need this.** In release you ship both DLLs, and the game loads them normally.
+- **Some things still need a restart:** component types, systems saved with the city, settings and localization. [See the full list](docs/hot-reloadable-mods.md#what-reloads-and-what-doesnt).
+- **Reloaded jobs run without Burst,** so measure performance in a normal build.
 
-The hot module's `IMod.OnLoad` registers its systems the usual way (`updateSystem.UpdateAt<MySystem>(…)`); the
-loader calls it exactly as the game would.
+## Documentation
 
-**During development**, build the core into your mod folder as you do now, and send the hot module to the hot
-folder only. Never put the hot module in your mod folder at the same time: the game would load it too, and the
-loader refuses to load a second copy. One way, in the hot module's `.csproj`:
-
-```xml
-<Target Name="CopyToHotFolder" AfterTargets="Build" Condition="'$(Configuration)' == 'Debug'">
-  <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(LOCALAPPDATA)\cs2dev\hot" />
-</Target>
-```
-
-**In release**, ship both DLLs in your mod folder. The game loads both normally; the loader isn't involved, and
-your players never need it.
-
-The loader **refuses** a hot module that declares component types (`IComponentData`, `IBufferElementData` and the
-other component interfaces), unmanaged `ISystem` systems, or serialized types (`ISerializable`,
-`IDefaultSerializable`, `IJobSerializable`), and tells you which type to move into the core.
-
-## What reloads, and what doesn't
-
-| Reloads | Keep in the core, or restart |
-|---|---|
-| Managed systems (`GameSystemBase`, `SystemBase`); ordering with `UpdateBefore`/`UpdateAfter` is handled but not yet tested in game | Component types: a reloaded component is a new type, and existing entities keep the old one |
-| UI systems and their bindings; the UI page reloads so your JS re-subscribes | Systems saved with the city: saves store their assembly-qualified type name |
-| Jobs, which run as **managed code** after a reload (no Burst) | Burst-compiled performance: the game can't swap a mod's Burst library, so benchmark in a normal build |
-| Your `IMod.OnLoad` / `OnDispose` | Settings and localization (re-registering them is on the roadmap) |
-| | Harmony patches (removing them on reload is on the roadmap) |
-
-Things to know:
-
-- A system created mid-game missed the city's load events. The loader replays `OnGameLoadingComplete` for every new
-  system; `OnGameLoaded` and `OnGamePreload` are not replayed.
-- Each reload is a new assembly (`YourMod.hot1`, `YourMod.hot2`, …), so static fields start fresh every time.
-- Old versions stay in memory until you quit (.NET under Unity's Mono can't unload assemblies). A long session with
-  hundreds of reloads uses more memory; restart now and then.
-- The UI page reloads on every swap, so the UI flashes once.
-
-## When a build fails: rollback
-
-If the new build throws while loading (in `OnLoad`, in a system's `OnCreate`, or in the replayed
-`OnGameLoadingComplete`), the loader tears down whatever it had created and loads the previous good build again. An
-error pops up in game with the reason and the outcome:
-
-```
-Hot reload of MyMod.Hot.dll failed: InvalidOperationException: … Rolled back to the previous build
-(MyMod.Hot.hot2, now loaded as MyMod.Hot.hot4).
-```
-
-A DLL that can't be read, or that breaks the rules above, is refused before anything is touched, so the running
-version keeps working. Bindings registered by a system whose `OnCreate` threw are cleaned up too. Other side
-effects of a failed `OnCreate` (event subscriptions, entities) can't be seen by the loader and stay until you quit;
-see [docs/spike-findings.md](docs/spike-findings.md#rollback-added-2026-12-11).
-
-Exceptions thrown later, in a system's `OnUpdate`, are not rolled back: the game catches and logs them as usual.
-
-## cs2dev: dev build or store copy
-
-If your mod is published on Paradox Mods and you're subscribed to it, the game would load both your local build and
-the store copy. `cs2dev` keeps that straight:
-
-```powershell
-dotnet run --project src/Cs2Dev -- mode          # which copy of each local mod the game will load
-dotnet run --project src/Cs2Dev -- mode store    # move your local builds (and the loader) to a stash: play the store versions
-dotnet run --project src/Cs2Dev -- mode dev      # move them back
-dotnet run --project src/Cs2Dev -- launch        # start the game through Steam
-```
-
-```
-Active playset: Dev   other playsets: Default
-
-Mod               Local build   Store copy (active playset)   Game loads
-MyMod             in Mods       My Mod v5, disabled           local build
-HotReloadLoader   in Mods       -                             local build
-```
-
-The store copy is switched off with a **playset**: create one (for example "Dev") with your published mods disabled,
-and switch to it in the launcher or the game's Playsets menu before testing a dev build. `cs2dev` reads your playsets
-(from a copy of the launcher's database) but never changes them. It never deletes a build (an older stashed copy is
-kept as `Name.yyyyMMdd-HHmmss`), and it refuses to move anything while the game is running.
-
-If a local build and its store copy do load together, the loader shows an error in game at startup.
-
-## Folders, settings and logs
-
-| What | Where | Override |
-|---|---|---|
-| Hot folder (watched by the loader) | `%LOCALAPPDATA%\cs2dev\hot` | `CS2_HOTRELOAD_DIR` |
-| `cs2dev` stash | `%LOCALAPPDATA%\cs2dev\stash` | `--stash` or `CS2DEV_STASH` |
-| Game user data (Mods, Logs, saves) | `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II` | `--user-data` or `CSII_USERDATAPATH` |
-| Game DLLs used for building | `…\Cities Skylines II\Cities2_Data\Managed` | `CSII_MANAGEDPATH` |
-
-Both the hot folder and the stash must be **outside** the game's user-data folder: the game loads any mod DLL it
-finds anywhere in there at startup, not only in `Mods`. Both tools refuse a folder inside it.
-
-Logs, in the user-data folder's `Logs`:
-
-- `HotReload.log`: every load, teardown and reload, with timings and binding counts, and full stack traces.
-- `HotReload.Loud.log`: failures that also pop up in game.
-- `Player.log` (one level up): the game's own log.
-
-## Troubleshooting
-
-| You see | Do this |
-|---|---|
-| No `HotReload.log`, or no `Watching …` line | Check the loader is in `Mods\HotReloadLoader` and that you started the game through Steam. |
-| `Hot reload is off: the hot folder … is inside the game's user-data folder` | Point `CS2_HOTRELOAD_DIR` outside it, or unset it to use the default. |
-| `Not loading X: the game already loaded X as an ordinary mod from …` | Remove that copy (usually from your mod folder) and restart the game. |
-| `X is loaded twice: a local build from the Mods folder and the Paradox Mods copy` | Switch to a playset with the store copy disabled, or run `cs2dev mode store`. Restart. |
-| `Game.UpdateSystem's private layout changed` | A game update changed what the loader relies on. Check for a newer version of this repo, or open an issue. |
-| Nothing happens after a build | The loader waits for the file to stop changing (about a second). Check the DLL actually landed in the hot folder. |
-
-## How it works
-
-On each new DLL in the hot folder, the loader (an `IMod` with a `MonoBehaviour` driver, running outside the ECS
-update loop):
-
-1. pauses the simulation and completes all running jobs;
-2. calls the old version's `IMod.OnDispose`, removes its systems from the game's update schedule, and destroys them
-   (UI systems remove their own bindings);
-3. gives the new assembly a unique name with Cecil and loads it with `Assembly.Load(byte[])`, as the game loads mods;
-4. calls its `IMod.OnLoad` and replays `OnGameLoadingComplete` if a city is open, rolling back on failure;
-5. reloads the UI page, so JS re-subscribes to the new bindings;
-6. resumes.
-
-The game has no public way to unschedule a system, so step 2 edits `Game.UpdateSystem`'s private schedule by
-reflection. The full investigation, with evidence from the game's code, is in
-[docs/spike-findings.md](docs/spike-findings.md).
-
-## Roadmap and contributing
-
-Next up, roughly in order: a hotkey and in-game notice on reload, fixing a harmless UI timing error after reloads,
-several hot DLLs referencing each other, settings and localization re-registration, removing Harmony patches on
-reload, and growing `cs2dev` into a fuller dev toolkit (launch, logs, smoke tests, release packaging, a new-mod
-template). Details and status: [docs/plan.md](docs/plan.md).
-
-Issues and pull requests are welcome, especially reports of which game versions work. Please never commit the game's
-DLLs or other files from the game: the projects reference them from your own install.
+| Page | What's in it |
+| --- | --- |
+| [Make your mod hot-reloadable](docs/hot-reloadable-mods.md) | Splitting your mod, what reloads and what doesn't, tips from a real mod |
+| [cs2dev](docs/cs2dev.md) | Switching between your dev build and the store copy |
+| [Troubleshooting](docs/troubleshooting.md) | Common messages, plus folders, settings and logs |
+| [How it works](docs/how-it-works.md) | What happens during a reload, and how rollback works |
+| [Contributing](CONTRIBUTING.md) | Reporting problems, sending changes, and the roadmap |
+| [Spike findings](docs/spike-findings.md) | The original investigation into the game's code |
 
 ## License
 
